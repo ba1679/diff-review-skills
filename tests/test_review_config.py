@@ -49,7 +49,7 @@ else:
     def test_first_use_save_reset_and_invalid_update(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, XDG_CONFIG_HOME=tmp)
-            cmd = [sys.executable, SKILLS / "diff-review/scripts/config.py"]
+            cmd = [sys.executable, SKILLS / "diff-review/scripts/config.py", "--host", "codex"]
 
             def read():
                 return json.loads(subprocess.check_output(cmd, env=env))["config"]
@@ -70,7 +70,7 @@ else:
     def test_diagram_is_per_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, XDG_CONFIG_HOME=tmp)
-            cmd = [sys.executable, SKILLS / "diff-review/scripts/config.py"]
+            cmd = [sys.executable, SKILLS / "diff-review/scripts/config.py", "--host", "codex"]
 
             def run(*flags):
                 return json.loads(subprocess.check_output(cmd + list(flags), env=env))
@@ -91,6 +91,44 @@ else:
             path.write_text(json.dumps(dict(config, include_explain=False)))
             self.assertTrue(run()["diagram"])
             self.assertEqual(run()["config"], config)
+
+    def test_host_detection_and_isolation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd = [sys.executable, SKILLS / "diff-review/scripts/config.py"]
+            env = {"XDG_CONFIG_HOME": tmp, "PATH": os.environ["PATH"]}
+            codex = dict(env, CODEX_THREAD_ID="test")
+            claude = dict(env, CLAUDECODE="1")
+            both = dict(claude, CODEX_SESSION_ID="test")
+
+            def run(session, *args):
+                return json.loads(subprocess.check_output(cmd + list(args), env=session))
+
+            config = {r: {"model": "gpt-6.2-sol", "reasoning_effort": "medium"}
+                      for r in ("explain", "review", "crosscheck", "codex")}
+            legacy = Path(tmp) / "diff-review/config.json"
+            legacy.parent.mkdir()
+            legacy.write_text(json.dumps(config))
+            for session in (env, both):
+                result = subprocess.run(cmd + ["--save", json.dumps(config)], env=session, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(list(legacy.parent.iterdir()), [legacy])
+            self.assertIsNone(run(claude)["config"])
+            self.assertEqual(run(codex)["config"], config)
+            self.assertTrue(legacy.with_name("codex.json").exists())
+            other = {role: {"model": "sonnet", "reasoning_effort": "high"}
+                     for role in ("explain", "review", "crosscheck")}
+            other["codex"] = config["codex"]
+            run(claude, "--save", json.dumps(other))
+            self.assertEqual(run(both, "--host", "claude")["config"], other)
+            self.assertEqual(run(codex)["config"], config)
+            self.assertEqual(json.loads(legacy.read_text()), config)
+            config["review"]["reasoning_effort"] = "high"
+            run(codex, "--save", json.dumps(config))
+            self.assertEqual(run(codex)["config"]["review"]["reasoning_effort"], "high")
+            self.assertEqual(run(claude)["config"], other)
+            legacy.with_name("claude.json").unlink()
+            legacy.write_text(json.dumps(other))
+            self.assertEqual(run(claude)["config"], other)
 
     def test_same_scope_with_and_without_explanation(self):
         with tempfile.TemporaryDirectory() as tmp:

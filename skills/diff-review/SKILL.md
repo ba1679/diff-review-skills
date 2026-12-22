@@ -15,7 +15,7 @@ React／Next.js 改動按需採用另行安裝的 `vercel-react-best-practices` 
 
 ## Phase 0 -- 初始化
 
-1. READ 先讀取 `rules/init.md`。預設含圖解，`/diff-review --no-diagram <目標>` 僅本次略過解說和畫圖，`--diagram` 明確啟用。init 只詢問四組模型與強度，依規則讀取偏好、完成首次設定或 init 重設，並套用本次覆寫。後續各階段依該規則派發。
+1. READ 先讀取 `rules/init.md`。預設含圖解，`/diff-review --no-diagram <目標>` 僅本次略過解說和畫圖，`--diagram` 明確啟用。自動辨識 Claude Code 或 Codex，依宿主分別初始化與保存偏好。init 只詢問當前宿主的四組模型與強度，依規則讀取偏好、完成首次設定或 init 重設，並套用本次覆寫。後續各階段依該規則派發。
 
 ## Phase 1 -- 固定範圍與選擇性解說
 

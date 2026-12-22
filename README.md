@@ -89,7 +89,16 @@ Codex CLI 需支援 `codex exec --json` 與 `codex exec resume`，未指定模�
 
 ## 使用方式
 
-首次執行 `/diff-review` 只會詢問四個角色的模型和推理強度。之後直接沿用，單獨執行 `/diff-review init` 可重設，不會啟動審查。偏好存於 `~/.config/diff-review/config.json`，若有設定 `XDG_CONFIG_HOME` 則以該目錄為準，跨專案共用。
+`/diff-review` 自動辨識目前使用的是 Codex 或 Claude Code。各宿主首次使用時分別詢問四組模型與推理強度，之後跨專案沿用。`/diff-review init` 只重設目前宿主，不會啟動審查。
+
+| 宿主 | 設定檔 | 解說、初審與獨立複核 |
+| --- | --- | --- |
+| Codex | `~/.config/diff-review/codex.json` | 依 Codex 的 subagent 模型與強度選擇 |
+| Claude Code | `~/.config/diff-review/claude.json` | 依 Claude Code 的 Agent 模型與強度選擇 |
+
+兩邊的第四組都使用 Codex CLI，偏好各自儲存。若已設定 `XDG_CONFIG_HOME`，該目錄會取代 `~/.config`。若 session 訊號不足或衝突，skill 會依當前工具環境辨識，仍不確定才詢問。
+
+升級時，若前三組已指定的模型可明確歸入同一宿主，首次讀取該宿主時會從舊版 `config.json` 複製四組設定，保留原檔及已有的宿主設定。混用模型、未知模型或前三組全部使用預設時，會重新詢問。
 
 | 設定 | 執行者 | 首次建議 |
 | --- | --- | --- |
