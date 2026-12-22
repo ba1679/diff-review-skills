@@ -13,6 +13,8 @@
 | 比較方式 | `{{DIFF_COMMAND}}` |
 | 未提交改動 | {{UNCOMMITTED_STATUS}} |
 
+<!-- run.json.review_only=true 時保留 findings 複核。輸入改為「問題表」和「比較範圍、完整 findings 與審查涵蓋」。刪除複核項目 3、4 與回覆 C、D，後續重新編號。新增問題的圖上節點一律填「不在圖上」。 -->
+
 ## 輸入
 
 - Diff：`{{DIFF_PATH}}`

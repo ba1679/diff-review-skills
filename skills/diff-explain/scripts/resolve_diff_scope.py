@@ -27,10 +27,8 @@ EXIT_ENV_ERROR = 3
 EXIT_UNEXPECTED = 1
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
-CRITERIA = [
-    SKILL_DIR / "rules" / "evidence-and-reading-scope.md",
-    SKILL_DIR / "rules" / "change-understanding-and-diagrams.md",
-]
+EVIDENCE = SKILL_DIR / "rules" / "evidence-and-reading-scope.md"
+DIAGRAMS = SKILL_DIR / "rules" / "change-understanding-and-diagrams.md"
 
 # 不受使用者 git 設定影響的 diff 格式
 GIT_CONFIG = ["-c", "core.quotepath=false", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
@@ -440,7 +438,8 @@ def build_scope(args: argparse.Namespace) -> dict:
         "run_id": run_id,
         "run_dir": str(run_dir),
         "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "report_kind": "explain",
+        "report_kind": "review" if args.review_only else "explain",
+        "review_only": args.review_only,
         "repo": {
             "path": str(repo),
             "name": repo.name,
@@ -484,7 +483,7 @@ def build_scope(args: argparse.Namespace) -> dict:
         "tools": {"render_mermaid": str(SKILL_DIR / "scripts" / "render_mermaid.py")},
         "requirement_sources": [str(pr_path)] if pr_path else [],
         "standards_sources": [],
-        "criteria": [str(path) for path in CRITERIA],
+        "criteria": [str(EVIDENCE)] if args.review_only else [str(EVIDENCE), str(DIAGRAMS)],
     }
 
 
@@ -500,6 +499,7 @@ def main() -> int:
     parser.add_argument("--mode", choices=["merge-base", "direct"], default="merge-base",
                         help="merge-base：git diff base...head（預設）；direct：git diff base head")
     parser.add_argument("--include-uncommitted", action="store_true", help="納入 staged、unstaged 與 untracked 改動")
+    parser.add_argument("--review-only", action="store_true", help="只建立審查範圍，略過圖解判準")
     parser.add_argument("--no-fetch", action="store_true", help="缺少 PR commit 時不自動 git fetch")
     parser.add_argument("--run-root", default=str(Path(tempfile.gettempdir()) / "diff-review-runs"),
                         help="執行目錄的上層目錄（不可位於受審 repo 內）")
