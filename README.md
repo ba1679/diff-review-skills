@@ -1,6 +1,6 @@
 # diff-review-skills
 
-協助開發者快速看懂 git diff，並產出以圖為主、有證據、經獨立雙重複核的 code review 報告。所有人類可讀輸出使用繁體中文。
+協助開發者快速看懂 git diff，並產出可選圖解、有證據、經獨立雙重複核的 code review 報告。所有人類可讀輸出使用繁體中文。
 
 不綁定特定專案：審查時會探索受審 repo 自身的規範（`AGENTS.md`、`CLAUDE.md`、`CONTRIBUTING.md`、`.cursor/rules`、repo 內的 skills 等），repo 規範優先於本組 skill 的通用基準。
 
@@ -9,30 +9,31 @@
 | Skill | 用途 | 單獨使用範例 |
 | --- | --- | --- |
 | `diff-explain` | 固定比較範圍，以 Mermaid 圖說明改動，逐項證據放在詳細檔；不產出 findings | 「幫我看懂這個 PR」「v2.3.0 -> feature/login 改了什麼」 |
-| `diff-review` | 入口：串接 `diff-explain` → 派發 review agent 初審 → 串接 `diff-crosscheck` | 「review 這個 PR」「做有證據的 code review」 |
+| `diff-review` | 首次設定 → 固定範圍（可選 `diff-explain` 圖解） → 派發 review agent 初審 → 串接 `diff-crosscheck` | 「review 這個 PR」「做有證據的 code review」 |
 | `diff-crosscheck` | 讓獨立 subagent 與 Codex CLI 平行複核同一份草稿，再對照程式碼在副本上修正 | 「用 Codex 複核這個執行目錄的改動說明」 |
 
 ```mermaid
 flowchart LR
   user["使用者輸入：PR URL 或 base / head"] -->|呼叫| review["diff-review"]
-  review -->|呼叫| explain["diff-explain"]
+  review -->|含圖解| explain["diff-explain"]
   explain -->|資料流| run["執行目錄：run.json、diff.patch<br/>draft.md、detail.md"]
+  review -->|純審查只固定範圍| run
   review -->|派發| initial["Review agent 初審"]
   initial -->|寫入 review-agent.json／.md| run
-  review -->|驗收、疊回圖上| run
+  review -->|驗收、更新問題表| run
   review -->|呼叫| cross["diff-crosscheck"]
   cross -->|呼叫| sub["subagent 複核"]
   cross -->|呼叫| codex["Codex CLI 複核"]
   cross -->|資料流| final["final.md、final-detail.md"]
 ```
 
-三個 skill 之間只透過執行目錄交接；`run.json` 記錄固定的 base / head / merge-base SHA、比較方式、目前 checkout 狀態（`checkout`）、各檔案路徑（`artifacts`）、渲染檢查腳本（`tools`），以及各 skill 登記、供 reviewer 遵循的規則路徑（`criteria`）。
+三個 skill 之間透過執行目錄交接；`run.json` 記錄固定的 base / head / merge-base SHA、比較方式、目前 checkout 狀態（`checkout`）、各檔案路徑（`artifacts`）、渲染檢查腳本（`tools`），以及各 skill 登記、供 reviewer 遵循的規則路徑（`criteria`）。
 
-`diff-review` 內附 `agents/review-agent.md`，由 skill 明確派發給全新 context 的 subagent 執行初審，交付使用者需求與驗收條件原文。Agent 只載入證據與審查判準，按適用路徑與主題選讀 repo 規範；React 等條件規則及完整範例按需載入。納入未提交改動時，閱讀前與交付前核對工作目錄仍符合固定 patch。Agent 對受審 repo 唯讀，只把審查內容與交接 metadata 寫入執行目錄的兩個結果檔；主 agent 驗收後以檔案串接併入 `detail.md`、把問題疊回 `draft.md` 的圖上，不重新抄寫 agent 的輸出。初審未完成時停止後續流程，其結果不計入獨立雙重複核。
+`diff-review` 內附 `agents/review-agent.md`，由 skill 明確派發給全新 context 的 subagent 執行初審，交付使用者需求與驗收條件原文。Agent 只載入證據與審查判準，按適用路徑與主題選讀 repo 規範；React 等條件規則及完整範例按需載入。納入未提交改動時，閱讀前與交付前核對工作目錄仍符合固定 patch。Agent 對受審 repo 唯讀，只把審查內容與交接 metadata 寫入執行目錄的兩個結果檔；主 agent 驗收後以檔案串接併入 `detail.md`、含圖解時把問題疊回 `draft.md` 的圖上，不重新抄寫 agent 的輸出。初審未完成時停止後續流程，其結果不計入獨立雙重複核。
 
 ## 報告長什麼樣
 
-最終報告 `final.md` 以圖為主，給人快速看懂改動與問題；逐項證據、完整 findings 與複核紀錄放在 `final-detail.md`，需要追查時再看。
+含圖解時，最終報告 `final.md` 以圖為主，給人快速看懂改動與問題；逐項證據、完整 findings 與複核紀錄放在 `final-detail.md`，需要追查時再看。
 
 ```text
 # Code Review：<標題>
@@ -84,12 +85,36 @@ npx skills add ba1679/diff-review-skills@diff-explain
 | 支援 subagent 的 agent（例如 Claude Code） | `diff-review` 初審及雙重複核時 | 全新 context 的 review agent 初審與獨立 subagent 複核 | 初審無法啟動時停止；獨立複核缺少 subagent 時如實標示 |
 | Chrome、Chromium、Edge 或 Playwright 的 headless shell，以及可連上 jsDelivr 的網路 | 建議 | 以 `render_mermaid.py` 實際渲染 Mermaid 圖並截圖，檢查語法錯誤與文字重疊 | 報告註明「圖未經渲染驗證」；可用 `--browser` 或 `DIFF_REVIEW_BROWSER` 指定瀏覽器，`--mermaid-url` 指向本機 Mermaid |
 
-Codex CLI 需支援 `codex exec --json` 與 `codex exec resume`，並使用 `~/.codex/config.toml` 設定的預設模型；實際使用的模型會寫進最終報告。為了在中斷時接續，Codex 的 session 會保存在 `~/.codex/sessions`，其中包含受審程式碼的片段。
+Codex CLI 需支援 `codex exec --json` 與 `codex exec resume`，未指定模型時沿用 Codex 設定；實際使用的模型會寫進最終報告。為了在中斷時接續，Codex 的 session 會保存在 `~/.codex/sessions`，其中包含受審程式碼的片段。
 
 ## 使用方式
 
+`/diff-review` 自動辨識目前使用的是 Codex 或 Claude Code。各宿主首次使用時分別詢問四組模型與推理強度，之後跨專案沿用。`/diff-review init` 只重設目前宿主，不會啟動審查。
+
+| 宿主 | 設定檔 | 解說、初審與獨立複核 |
+| --- | --- | --- |
+| Codex | `~/.config/diff-review/codex.json` | 依 Codex 的 subagent 模型與強度選擇 |
+| Claude Code | `~/.config/diff-review/claude.json` | 依 Claude Code 的 Agent 模型與強度選擇 |
+
+兩邊的第四組都使用 Codex CLI，偏好各自儲存。若已設定 `XDG_CONFIG_HOME`，該目錄會取代 `~/.config`。若 session 訊號不足或衝突，skill 會依當前工具環境辨識，仍不確定才詢問。
+
+升級時，若前三組已指定的模型可明確歸入同一宿主，首次讀取該宿主時會從舊版 `config.json` 複製四組設定，保留原檔及已有的宿主設定。混用模型、未知模型或前三組全部使用預設時，會重新詢問。
+
+| 設定 | 執行者 | 首次建議 |
+| --- | --- | --- |
+| `explain` | diff-explain 解說 subagent | 宿主預設 |
+| `review` | diff-review 初審 subagent | 宿主預設 |
+| `crosscheck` | diff-crosscheck 獨立 subagent | 宿主預設 |
+| `codex` | diff-crosscheck 的 Codex CLI | 可用時選 `gpt-6-astra`，強度沿用 CLI 設定 |
+
+主 agent 負責協調和統整。可選模型和強度依宿主及 CLI 支援狀況而定。單次指示優先於儲存的偏好，例如 `/diff-review base=main head=feature/login 這次只做審查，初審強度 high`。直接使用 `/diff-explain` 或 `/diff-crosscheck` 不會觸發 init。
+
+預設含圖解，也可用 `--diagram` 明確啟用。`--no-diagram` 只對本次生效，兩個參數不可同時使用。使用 `--no-diagram` 時，仍需安裝 `diff-explain` 以共用固定範圍的腳本和證據規則。流程保留 SHA、問題表、驗證範圍、詳細證據與雙重複核，省略解說、圖表、分組和渲染。以下是常用指令。
+
 ```text
 /diff-review https://github.com/acme/shop-web/pull/482
+/diff-review --no-diagram https://github.com/acme/shop-web/pull/482
+/diff-review --diagram base=main head=feature/login
 /diff-review base=v2.3.0 head=feature/login
 /diff-review release/3.1 和 release/3.2 的完整差異
 /diff-explain main -> feature/cart
@@ -114,14 +139,14 @@ Codex CLI 需支援 `codex exec --json` 與 `codex exec resume`，並使用 `~/.
   run.json            固定範圍與交接資訊
   diff.patch          本次 diff
   pr.md               PR 描述與討論（有 PR 時）
-  draft.md            報告本文草稿（以圖為主）
+  draft.md            報告本文草稿（可含圖解）
   detail.md           詳細證據：比較範圍、各群組證據，初審後附上完整 findings 與審查涵蓋
   review-agent.json   初審交接 metadata
   review-agent.md     初審的原始審查內容
   reviewer-brief.md   兩個 reviewer 共用的複核指示
   final.md            最終報告（複製 draft.md 後修正）
   final-detail.md     最終詳細檔（複製 detail.md 後修正，附複核紀錄）
-  mermaid-check/      圖的渲染檢查頁與截圖
+  mermaid-check/      含圖解時的渲染檢查頁與截圖
 <run-root>/<repo>-<head SHA 前 12 碼>-<時間>.reviews/
   worktree-before.json  複核前的工作目錄快照，複核後用來比對
   subagent.md           subagent 的原始複核結果

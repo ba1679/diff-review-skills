@@ -259,6 +259,9 @@ def main() -> int:
     parser.add_argument("--out-dir", help="輸出目錄；未指定時建立私有暫存目錄")
     parser.add_argument("--timeout", type=int, default=2400, help="含重試與等待的整體時間上限秒數（預設 2400）")
     parser.add_argument("--model", help="指定 Codex 模型；未指定時使用 Codex 設定的預設值")
+    parser.add_argument("--reasoning-effort", choices=["none", "minimal", "low", "medium", "high", "xhigh",
+                                                       "max", "ultra", "persistent"],
+                        help="指定模型支援的推理強度，未指定時沿用 Codex 設定")
     parser.add_argument("--fallback-model", action="append", default=[],
                         help="容量不足且同一模型重試仍失敗、或模型不支援時依序改用的模型，可重複指定")
     parser.add_argument("--resume", metavar="SESSION_ID", help="接續先前因錯誤中斷的 session")
@@ -334,19 +337,18 @@ def main() -> int:
         )
         return finish(EXIT_FAILED)
 
-    def exec_command(model: str | None) -> list[str]:
-        command = [codex, "exec", "--json", "--sandbox", "read-only", "--output-last-message", str(partial)]
-        if "--cd" in help_text:
-            command += ["--cd", str(repo)]
+    def review_command(model: str | None, resuming: bool) -> list[str]:
+        if resuming:
+            command = [codex, "exec", "resume", session_id, "--json", "-c", 'sandbox_mode="read-only"']
+        else:
+            command = [codex, "exec", "--json", "--sandbox", "read-only"]
+            if "--cd" in help_text:
+                command += ["--cd", str(repo)]
+        command += ["--output-last-message", str(partial)]
         if model:
             command += ["--model", model]
-        return command + ["-"]
-
-    def resume_command(model: str | None) -> list[str]:
-        command = [codex, "exec", "resume", session_id, "--json", "-c", 'sandbox_mode="read-only"',
-                   "--output-last-message", str(partial)]
-        if model:
-            command += ["--model", model]
+        if args.reasoning_effort:
+            command += ["-c", f'model_reasoning_effort="{args.reasoning_effort}"']
         return command + ["-"]
 
     brief_text = brief.read_text(encoding="utf-8")
@@ -364,7 +366,7 @@ def main() -> int:
         offset = len(rollout_lines(rollout))
         partial.unlink(missing_ok=True)
         result = run_attempt(
-            resume_command(model) if resuming else exec_command(model),
+            review_command(model, resuming),
             RESUME_PROMPT if resuming else brief_text,
             repo,
             max(deadline - time.monotonic(), 1),
@@ -380,6 +382,7 @@ def main() -> int:
         observed += turns["sandboxes"]
         outcome = "unsafe_sandbox" if unsafe else classify(result, turns["code"], messages)
         status["attempts"].append({
+            "requested_reasoning_effort": args.reasoning_effort,
             "kind": "resume" if resuming else "exec",
             "model": turns["models"][-1] if turns["models"] else model or configured_model(),
             "elapsed_seconds": result["elapsed"],

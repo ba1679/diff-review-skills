@@ -32,6 +32,7 @@ review-agent.json 為 status=not_completed，原因為 head SHA 無法解析。
 # Rule 2 - 把初審結果疊回報告本文，不搬運證據
 
 - Level: `MUST`
+- `run.json.review_only=true` 時保留標題、狀態列、問題表、待確認（若有）、驗證範圍與詳細檔指引，略過下列一句話、圖表與群組規則。「圖上節點」統一驗收為「不在圖上」。依初審結果更新詳細檔比較範圍的需求來源。
 - 依 `templates/review-report.md` 用 Edit 局部修改 `draft.md`，不整份重寫：
   - 標題改為「Code Review」，狀態列加上 P0–P3 各級數量與一句已執行檢查的摘要。
   - 「一句話」末尾補一句問題集中在哪；沒有 finding 時寫未發現需修正的問題。
